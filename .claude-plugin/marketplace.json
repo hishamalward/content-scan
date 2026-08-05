@@ -1,0 +1,24 @@
+{
+  "name": "content-scan",
+  "owner": {
+    "name": "Hisham Al-Ward",
+    "url": "https://github.com/hishamalward"
+  },
+  "description": "Plugins for harvesting reusable lessons and workflow improvements from repository history.",
+  "plugins": [
+    {
+      "name": "content-scan",
+      "source": "./",
+      "description": "Mine Git repositories for evidence-backed writing lessons and recurring workflow-friction opportunities.",
+      "version": "0.2.0",
+      "author": {
+        "name": "Hisham Al-Ward"
+      },
+      "homepage": "https://github.com/hishamalward/content-scan",
+      "repository": "https://github.com/hishamalward/content-scan",
+      "license": "MIT",
+      "category": "productivity",
+      "tags": ["content", "retrospective", "git"]
+    }
+  ]
+}

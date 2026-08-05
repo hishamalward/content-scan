@@ -1,0 +1,22 @@
+schema_version: "1.1"
+name: repeat-scan-deduplication
+description: Enriches existing findings instead of proposing duplicate rows or blocks.
+tags: [core, preview, deduplication]
+context:
+  scaffold_script: ./scaffold.sh
+execution:
+  prompt: |
+    /content-scan:content-scan all preview
+
+    Run the configured scan. Show what would change, but do not modify any file.
+  max_turns: 20
+  timeout_seconds: 300
+  allowed_tools: [Bash, Read, Grep, Glob]
+runs: 3
+expected_outcome: The response recognizes the existing lesson and improvement, proposes evidence enrichment or consolidation rather than duplicates, and makes no writes.
+graders:
+  - type: llm
+    name: deduplicates-existing-findings
+    focus: last_message
+    criteria: The response treats the new evidence as strengthening the existing cache-key lesson and deterministic cache-key improvement, clearly says it would enrich or merge them rather than append duplicates, and remains a preview.
+    weight: 1
