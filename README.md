@@ -106,11 +106,17 @@ State is stored per repository and output mode. A lessons-only run therefore can
 
 ## Output quality
 
-Lessons must be concrete, evidence-backed, non-obvious, and useful to builders. Numbers are included only when an inspected artifact supports them. Generic advice is discarded.
+A lesson is kept only if it is grounded in an artifact inspected during the scan, states the mechanism rather than the outcome, transfers to someone who does not work on your codebase, and passes the non-obvious test: a competent builder would have predicted the opposite, or the mechanism is invisible from outside the system. Numbers appear only when an inspected artifact supports them. The digest reports how many candidates were discarded, so a selective scan is distinguishable from a shallow one.
 
 Opportunities normally require independent recurrence. A single event qualifies only when evidence shows unusually high expected impact, such as data loss, security exposure, or substantial production cost. Existing skills, commands, plugins, and smaller automation mechanisms are checked before recommending new tooling.
 
-See [the sanitized example digest](examples/scan-digest.example.md) for the intended level of specificity.
+## Examples
+
+Sanitized output from a real run, at the level of specificity the skill aims for:
+
+- [**Scan digest**](examples/scan-digest.example.md) — what the reply looks like: lessons with their sources and the collector signal that surfaced each one, structured opportunities, tooling verdicts, consolidation, and content-pool pressure.
+- [**Content pool**](examples/content-pool.example.md) — the table after a few months, mixing scan-appended rows with hand-typed ones.
+- [**Improvements backlog**](examples/improvements.example.md) — a consolidated `IMPROVEMENTS.md` showing every entry state, including one marked done with implementation evidence and one flagged stale.
 
 ## Design notes
 

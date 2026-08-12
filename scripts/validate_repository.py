@@ -26,6 +26,20 @@ REQUIRED_FILES = (
     ROOT / "evals" / "repeat-scan" / "case.yaml",
     ROOT / "evals" / "confidentiality" / "case.yaml",
     ROOT / "evals" / "lesson-selectivity" / "case.yaml",
+    ROOT / "examples" / "scan-digest.example.md",
+    ROOT / "examples" / "content-pool.example.md",
+    ROOT / "examples" / "improvements.example.md",
+)
+IMPROVEMENT_FIELDS = (
+    "Status:",
+    "First seen:",
+    "Last observed:",
+    "Friction:",
+    "Evidence:",
+    "Pattern:",
+    "Recommendation:",
+    "Effort:",
+    "Recurs:",
 )
 
 
@@ -109,6 +123,47 @@ def validate_evals() -> None:
             fail(f"eval case {case.parent.name} has no graders")
 
 
+def validate_examples() -> None:
+    """Keep the published examples honest about the current schema and vocabulary."""
+    improvements = (ROOT / "examples" / "improvements.example.md").read_text(encoding="utf-8")
+    for field in IMPROVEMENT_FIELDS:
+        if field not in improvements:
+            fail(f"improvements example is missing the {field!r} field")
+
+    allowed_pillars = set(load_json(SKILL_DIR / "templates" / "config.example.json")["pillars"])
+    allowed_statuses = {"seed", "drafted", "posted", "retired"}
+    pool = ROOT / "examples" / "content-pool.example.md"
+    rows = 0
+    for line in pool.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.split("|")[1:-1]]
+        if len(cells) != 6 or cells[0] in {"#", ""} or set(cells[0]) <= {"-"}:
+            continue
+        rows += 1
+        pillar, status = cells[2], cells[4]
+        if pillar and pillar not in allowed_pillars:
+            fail(f"content pool example uses pillar {pillar!r} outside the configured vocabulary")
+        if status not in allowed_statuses:
+            fail(f"content pool example uses unknown status {status!r}")
+    if not rows:
+        fail("content pool example has no data rows")
+
+    digest = ROOT / "examples" / "scan-digest.example.md"
+    validate_relative_links(digest, digest.parent)
+    validate_relative_links(ROOT / "README.md", ROOT)
+
+
+def validate_relative_links(source: Path, base: Path) -> None:
+    text = source.read_text(encoding="utf-8")
+    for link in re.findall(r"\[[^]]+\]\(([^)]+)\)", text):
+        target = link.split("#", 1)[0]
+        if not target or "://" in target:
+            continue
+        if not (base / target).exists():
+            fail(f"{source.relative_to(ROOT)} has a broken relative link: {link}")
+
+
 def validate_python() -> None:
     for path in (SKILL_DIR / "scripts").glob("*.py"):
         ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -123,6 +178,7 @@ def main() -> int:
         validate_manifests()
         validate_config_template()
         validate_evals()
+        validate_examples()
         validate_python()
         print("Repository validation passed")
         return 0
