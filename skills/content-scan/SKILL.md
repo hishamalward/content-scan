@@ -87,10 +87,11 @@ In `apply`:
 python3 "${CLAUDE_SKILL_DIR}/scripts/advance_state.py" \
   --config .content-scan.json \
   --evidence <temporary-json-path> \
-  --modes <selected modes>
+  --modes <selected modes> \
+  --repos <repo ids whose writes all succeeded>
 ```
 
-Never advance state in preview mode or for a repo whose collection or writes failed.
+Never advance state in preview mode or for a repo whose collection or writes failed. Pass `--repos` with only the repos whose selected outputs were written; omitting it advances every successfully collected repo, which would checkpoint past evidence that never reached a file. Report any repo held back.
 
 ## Reply
 

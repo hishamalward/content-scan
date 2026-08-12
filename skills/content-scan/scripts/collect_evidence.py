@@ -25,7 +25,9 @@ DEFAULT_EXCLUDES = (
     "**/*.pem",
     "*.key",
     "**/*.key",
+    "credentials/**",
     "**/credentials/**",
+    "secrets/**",
     "**/secrets/**",
     "node_modules/**",
     "**/node_modules/**",
@@ -36,6 +38,7 @@ DEFAULT_EXCLUDES = (
 DOC_EXTENSIONS = {".md", ".mdx", ".rst", ".txt", ".adoc"}
 DOC_NAME_MARKERS = ("plan", "status", "decision", "postmortem", "learn", "eval", "benchmark")
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+MARKER_PATTERN = re.compile(r"(TODO|HACK)")
 
 
 class CollectionError(RuntimeError):
@@ -173,7 +176,7 @@ def load_settings(args: argparse.Namespace) -> dict[str, Any]:
 
 def git(repo: Path, *arguments: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(
-        ["git", "-C", str(repo), *arguments],
+        ["git", "-C", str(repo), "-c", "core.quotePath=false", *arguments],
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -248,27 +251,44 @@ def changed_files(repo: Path, commit: str, excludes: list[str]) -> list[dict[str
             continue
         status = parts[0]
         path = parts[-1]
-        if is_excluded(path, excludes):
+        previous = parts[-2] if status.startswith(("R", "C")) and len(parts) >= 3 else None
+        # A move out of an excluded location must not leak the excluded path either.
+        if is_excluded(path, excludes) or (previous and is_excluded(previous, excludes)):
             continue
         item = {"status": status, "path": path}
-        if status.startswith(("R", "C")) and len(parts) >= 3:
-            item["previousPath"] = parts[-2]
+        if previous:
+            item["previousPath"] = previous
         files.append(item)
     return files
 
 
 def marker_files(repo: Path, commit: str, excludes: list[str]) -> list[str]:
+    """Report files where this commit *added* a TODO/HACK marker.
+
+    The pickaxe alone matches removals too, so a commit that resolves a TODO would
+    otherwise be recorded as introducing friction. Read the zero-context patch for
+    the pickaxe-matched files and keep only genuinely added marker lines.
+    """
     output = git(
         repo,
         "diff-tree",
         "--root",
         "--no-commit-id",
-        "--name-only",
         "-r",
-        "-G(TODO|HACK)",
+        "-p",
+        "-U0",
+        f"-G{MARKER_PATTERN.pattern}",
         commit,
     ).stdout
-    return sorted({path for path in output.splitlines() if path and not is_excluded(path, excludes)})
+    found: set[str] = set()
+    current: Optional[str] = None
+    for line in output.splitlines():
+        if line.startswith("+++ "):
+            target = line[4:].strip()
+            current = target[2:] if target.startswith("b/") else None
+        elif line.startswith("+") and current and MARKER_PATTERN.search(line):
+            found.add(current)
+    return sorted(path for path in found if not is_excluded(path, excludes))
 
 
 def is_document_candidate(path: str) -> bool:

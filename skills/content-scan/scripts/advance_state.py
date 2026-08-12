@@ -24,6 +24,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
     parser.add_argument("--modes", nargs="+", choices=MODES, required=True)
+    parser.add_argument(
+        "--repos",
+        nargs="+",
+        metavar="ID",
+        help="Advance only these repo ids; omit to advance every successfully collected repo",
+    )
     return parser.parse_args()
 
 
@@ -83,12 +89,30 @@ def main() -> int:
         if state.get("version") != 1 or not isinstance(state.get("repos", {}), dict):
             raise StateError(f"invalid content-scan state file: {state_path}")
 
+        eligible = {
+            repo["id"]
+            for repo in evidence.get("repos", [])
+            if isinstance(repo, dict)
+            and isinstance(repo.get("id"), str)
+            and repo.get("status") == "ok"
+            and repo.get("head")
+        }
+        selected = eligible
+        if args.repos is not None:
+            requested = set(dict.fromkeys(args.repos))
+            unknown = sorted(requested - eligible)
+            if unknown:
+                raise StateError(
+                    "cannot advance repos that were not collected successfully: " + ", ".join(unknown)
+                )
+            selected = requested
+
         advanced = 0
         for repo in evidence.get("repos", []):
-            if not isinstance(repo, dict) or repo.get("status") != "ok" or not repo.get("head"):
+            if not isinstance(repo, dict):
                 continue
             repo_id = repo.get("id")
-            if not isinstance(repo_id, str):
+            if repo_id not in selected:
                 continue
             repo_state = state["repos"].setdefault(repo_id, {})
             repo_state["path"] = repo.get("path")

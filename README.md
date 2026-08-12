@@ -1,9 +1,15 @@
 # content-scan
 
-A Claude Code plugin that turns recent repository history into two things worth keeping:
+A [Claude Code](https://claude.com/claude-code) plugin that mines your own repositories for two things you keep losing:
 
-1. Evidence-backed lessons for posts, talks, and blogs.
-2. Recurring or high-impact workflow friction for an improvements backlog.
+1. **Lessons learned** worth writing about (posts, talks, blogs), appended to a content pool you own.
+2. **Workflow friction** worth tooling away (candidate skills, MCP servers, hooks, automations), appended to an improvements backlog.
+
+## Why
+
+Most technical content online is opinion. The interesting material (the bug that cost real money, the eval that contradicted the pricing page, the invariant that leaked on the first attempt) is sitting in your git history and your notes, and you forget it within two weeks. This plugin runs through recent commits, docs, and decision records and pulls out the receipts.
+
+The quality bar is enforced in the skill itself: concrete, quantified, non-obvious. "Testing is important" gets discarded. "The batch run failed after 100% of the LLM spend because an idle DB socket got dropped" gets captured, with the commit hash.
 
 It collects repository evidence once, then runs independently selectable `lessons` and `opportunities` passes. Every persisted claim points back to an inspected commit, document, test, benchmark, or implementation.
 
@@ -91,6 +97,8 @@ Choose an output scope and action:
 
 `all preview` is the default. Preview shows proposed rows, backlog entries, consolidation, and checkpoint changes without modifying files. Only an explicit `apply` writes outputs and advances scan state.
 
+Run it every week or two, or after finishing a phase of work. Lessons land in your pool as seeds, opportunities land in the relevant repo's `IMPROVEMENTS.md`. Drafting actual posts from the pool is deliberately a separate pass.
+
 State is stored per repository and output mode. A lessons-only run therefore cannot cause a later opportunities run to miss commits. If history was rebased and a checkpoint disappeared, the skill falls back to the configured first-run window and reports that fallback.
 
 ## Output quality
@@ -100,6 +108,13 @@ Lessons must be concrete, evidence-backed, non-obvious, and useful to builders. 
 Opportunities normally require independent recurrence. A single event qualifies only when evidence shows unusually high expected impact, such as data loss, security exposure, or substantial production cost. Existing skills, commands, plugins, and smaller automation mechanisms are checked before recommending new tooling.
 
 See [the sanitized example digest](examples/scan-digest.example.md) for the intended level of specificity.
+
+## Design notes
+
+- **Capture is manual-first; the scan is a supplement.** The pool is a plain markdown table you also append to by hand whenever something fascinates you. The habit is the asset; the plugin just makes sure the repo evidence does not slip through.
+- **Consolidation is attached to the scan, not the calendar.** The skill also tidies each `IMPROVEMENTS.md` it touches (dedupe, mark done, flag stale), because "weekly review" files famously go 100+ days untouched. Staleness comes from the structured `Last observed` field, never from file timestamps or blame.
+- **Confidentiality is a rule, not a hope.** Every repo is classified, unclassified means `private`, employer material stays concept-level or is excluded, and the skill says so when it excludes. `exclude` is enforced in the collector: the repository is never opened.
+- **Nothing is written until you say `apply`.** The default is `preview`, and checkpoints only advance for repos whose writes actually landed — so a failed write never causes the next scan to skip that evidence.
 
 ## Develop and validate
 

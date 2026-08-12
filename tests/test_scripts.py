@@ -154,6 +154,88 @@ class ContentScanScriptTests(unittest.TestCase):
         self.assertEqual(modes["lessons"]["lastCommit"], head)
         self.assertNotIn("opportunities", modes)
 
+    def test_marker_files_track_added_markers_only(self) -> None:
+        self.commit("introduce marker", {"src/app.py": "# TODO: automate this manual sync\n"})
+        self.commit("resolve marker", {"src/app.py": "sync()\n"})
+        self.commit("add unrelated line", {"src/app.py": "sync()\nlog()\n"})
+        repo = self.collect(self.write_config(), "opportunities")["repos"][0]
+        markers = {item["commit"]: item["frictionMarkerFiles"] for item in repo["commits"]}
+        introduced, resolved, unrelated = (item["commit"] for item in repo["commits"])
+        self.assertEqual(markers[introduced], ["src/app.py"])
+        self.assertEqual(markers[resolved], [])
+        self.assertEqual(markers[unrelated], [])
+        self.assertEqual(repo["frictionMarkerFiles"], ["src/app.py"])
+
+    def test_excludes_renames_out_of_excluded_locations(self) -> None:
+        self.commit("seed", {"secrets/prod.json": '{"token": "do-not-collect"}\n' * 20})
+        (self.repo / "docs").mkdir()
+        renamed = run("git", "mv", "secrets/prod.json", "docs/prod.json", cwd=self.repo)
+        self.assertEqual(renamed.returncode, 0, renamed.stderr)
+        committed = run("git", "commit", "-q", "-m", "relocate configuration", cwd=self.repo)
+        self.assertEqual(committed.returncode, 0, committed.stderr)
+
+        # Guard against a vacuous pass: git must actually report this as a rename.
+        status = run(
+            "git", "diff-tree", "--no-commit-id", "--name-status", "-r", "-M", "HEAD", cwd=self.repo
+        ).stdout
+        self.assertTrue(status.startswith("R"), status)
+
+        commits = self.collect(self.write_config(), "lessons")["repos"][0]["commits"]
+        self.assertEqual(commits[-1]["changedFiles"], [])
+
+    def test_excludes_root_level_secret_directories(self) -> None:
+        self.commit(
+            "add configuration",
+            {
+                "docs/notes.md": "Learning.\n",
+                "secrets/prod.json": '{"token": "do-not-collect"}\n',
+                "credentials/aws.json": '{"key": "do-not-collect"}\n',
+                "sub/secrets/stage.json": '{"token": "do-not-collect"}\n',
+            },
+        )
+        manifest = self.collect(self.write_config(), "lessons")
+        paths = {item["path"] for item in manifest["repos"][0]["commits"][0]["changedFiles"]}
+        self.assertEqual(paths, {"docs/notes.md"})
+
+    def test_advance_skips_repos_whose_writes_failed(self) -> None:
+        head = self.commit("work", {"notes.md": "Learning.\n"})
+        config = self.write_config()
+        evidence = self.collect(config, "lessons")
+        evidence_path = self.root / "advance-evidence.json"
+        evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+
+        held_back = run(
+            sys.executable,
+            str(ADVANCE),
+            "--config",
+            str(config),
+            "--evidence",
+            str(evidence_path),
+            "--modes",
+            "lessons",
+            "--repos",
+            "other",
+        )
+        self.assertEqual(held_back.returncode, 2)
+        self.assertIn("not collected successfully", held_back.stderr)
+        self.assertFalse((self.root / ".content-scan-state.json").exists())
+
+        selected = run(
+            sys.executable,
+            str(ADVANCE),
+            "--config",
+            str(config),
+            "--evidence",
+            str(evidence_path),
+            "--modes",
+            "lessons",
+            "--repos",
+            "fixture",
+        )
+        self.assertEqual(selected.returncode, 0, selected.stderr)
+        state = json.loads((self.root / ".content-scan-state.json").read_text(encoding="utf-8"))
+        self.assertEqual(state["repos"]["fixture"]["modes"]["lessons"]["lastCommit"], head)
+
     def test_advance_rejects_configuration_changed_after_collection(self) -> None:
         self.commit("work", {"notes.md": "Learning.\n"})
         config = self.write_config()
