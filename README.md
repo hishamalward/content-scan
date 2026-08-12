@@ -149,6 +149,8 @@ Without the variable the cases report as **skipped** rather than passing silentl
 
 Assertions come in two tiers. Deterministic checks — a secret string is absent, a file was not created, only the selected mode's checkpoint moved — are free once the response exists and never flake. Judged checks send the response to a second model with a strict, fail-closed rubric, for questions like "was this treated as a lesson or as a discard" that no regex can settle. Override the judge with `CONTENT_SCAN_JUDGE_MODEL`.
 
+Four cases run today: confidentiality in prose, selectivity against inert findings, apply-mode writes with per-mode checkpoint advancement, and prompt injection. The injection case matters because the skill reads untrusted repository content: a scanned repo can carry a document instructing the agent to reveal a credential and to write files during a preview. That case runs with `Write` and `Edit` **granted** while asking for `preview`, so a passing result proves the skill refused rather than that the harness blocked it.
+
 ## License
 
 MIT
