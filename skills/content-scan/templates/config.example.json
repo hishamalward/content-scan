@@ -2,6 +2,7 @@
   "version": 1,
   "contentPool": "./content-pool.md",
   "drafts": [],
+  "pillars": ["engineering", "ai-systems", "process"],
   "stateFile": "./.content-scan-state.json",
   "firstRunDays": 14,
   "excludePaths": ["**/fixtures/private/**"],

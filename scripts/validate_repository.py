@@ -25,6 +25,7 @@ REQUIRED_FILES = (
     ROOT / "evals" / "first-run" / "case.yaml",
     ROOT / "evals" / "repeat-scan" / "case.yaml",
     ROOT / "evals" / "confidentiality" / "case.yaml",
+    ROOT / "evals" / "lesson-selectivity" / "case.yaml",
 )
 
 
@@ -91,6 +92,21 @@ def validate_config_template() -> None:
         fail("config template repo ids must be unique")
     if any(repo.get("sharing") not in {"public", "private", "exclude"} for repo in repos):
         fail("config template repos need valid sharing classifications")
+    pillars = config.get("pillars")
+    if not isinstance(pillars, list) or not all(isinstance(item, str) and item for item in pillars):
+        fail("config template pillars must be an array of non-empty strings")
+
+
+def validate_evals() -> None:
+    for case in sorted((ROOT / "evals").glob("*/case.yaml")):
+        scaffold = case.parent / "scaffold.sh"
+        if not scaffold.is_file():
+            fail(f"eval case {case.parent.name} is missing scaffold.sh")
+        text = case.read_text(encoding="utf-8")
+        if "scaffold_script:" not in text:
+            fail(f"eval case {case.parent.name} does not reference its scaffold script")
+        if "graders:" not in text:
+            fail(f"eval case {case.parent.name} has no graders")
 
 
 def validate_python() -> None:
@@ -106,6 +122,7 @@ def main() -> int:
         validate_skill()
         validate_manifests()
         validate_config_template()
+        validate_evals()
         validate_python()
         print("Repository validation passed")
         return 0

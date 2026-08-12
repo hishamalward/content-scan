@@ -39,6 +39,17 @@ DOC_EXTENSIONS = {".md", ".mdx", ".rst", ".txt", ".adoc"}
 DOC_NAME_MARKERS = ("plan", "status", "decision", "postmortem", "learn", "eval", "benchmark")
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 MARKER_PATTERN = re.compile(r"(TODO|HACK)")
+TEST_PATH_PATTERN = re.compile(
+    r"(^|/)(tests?|specs?|__tests__)(/|$)"
+    r"|(^|/)test_[^/]+$"
+    r"|[._-](test|spec)\.[^/]+$",
+    re.IGNORECASE,
+)
+# Commit bodies carry the reasoning that subjects omit, but they are unbounded.
+MAX_BODY_CHARS = 1500
+# A file changed by this many commits inside one window was hard to get right.
+CHURN_THRESHOLD = 2
+LOG_FORMAT = "%H%x1f%aI%x1f%s%x1f%b%x1e"
 
 
 class CollectionError(RuntimeError):
@@ -100,6 +111,7 @@ def load_settings(args: argparse.Namespace) -> dict[str, Any]:
         if content_pool_value is not None and not isinstance(content_pool_value, str):
             raise CollectionError("contentPool must be a string or null")
         drafts = require_string_list(data.get("drafts"), "drafts")
+        pillars = require_string_list(data.get("pillars"), "pillars")
         repos: list[dict[str, Any]] = []
         seen_ids: set[str] = set()
         for index, raw in enumerate(raw_repos):
@@ -150,6 +162,7 @@ def load_settings(args: argparse.Namespace) -> dict[str, Any]:
             "firstRunDays": first_run_days,
             "contentPool": resolve_path(content_pool_value, base) if content_pool_value else None,
             "drafts": [resolve_path(path, base) for path in drafts],
+            "pillars": pillars,
             "repos": repos,
         }
 
@@ -162,6 +175,7 @@ def load_settings(args: argparse.Namespace) -> dict[str, Any]:
         "firstRunDays": 14,
         "contentPool": None,
         "drafts": [],
+        "pillars": [],
         "repos": [
             {
                 "id": repo_path.name or "current-repo",
@@ -212,25 +226,53 @@ def valid_checkpoint(repo: Path, checkpoint: str, head: str) -> bool:
     return ancestor.returncode == 0
 
 
+def parse_log(output: str) -> list[dict[str, str]]:
+    """Parse newline-safe commit records, keeping a bounded body.
+
+    Bodies hold the reasoning ("we tried X, it deadlocked because Y") that subjects
+    drop, so they are worth carrying, but they span newlines. Records are separated
+    by %x1e and fields by %x1f so neither survives a multi-line body.
+    """
+    commits: list[dict[str, str]] = []
+    for record in output.split("\x1e"):
+        record = record.strip("\n")
+        if not record:
+            continue
+        parts = record.split("\x1f", 3)
+        if len(parts) != 4:
+            continue
+        item = {"commit": parts[0], "authoredAt": parts[1], "subject": parts[2]}
+        body = parts[3].strip()
+        if body:
+            item["body"] = (
+                body[:MAX_BODY_CHARS] + "…[truncated]" if len(body) > MAX_BODY_CHARS else body
+            )
+        commits.append(item)
+    return commits
+
+
+def is_revert(commit: dict[str, str]) -> bool:
+    return commit["subject"].startswith('Revert "') or "This reverts commit" in commit.get("body", "")
+
+
+def is_test_path(path: str) -> bool:
+    return bool(TEST_PATH_PATTERN.search(path))
+
+
 def commits_for_window(
     repo: Path, checkpoint: Optional[str], head: str, days: int
 ) -> tuple[list[dict[str, str]], dict[str, Any]]:
     warning = None
     if checkpoint and valid_checkpoint(repo, checkpoint, head):
-        arguments = ["log", "--reverse", "--format=%H%x1f%aI%x1f%s", f"{checkpoint}..{head}"]
+        arguments = ["log", "--reverse", f"--format={LOG_FORMAT}", f"{checkpoint}..{head}"]
         basis = "checkpoint"
     else:
-        arguments = ["log", "--reverse", "--format=%H%x1f%aI%x1f%s", f"--since={days} days ago", head]
+        arguments = ["log", "--reverse", f"--format={LOG_FORMAT}", f"--since={days} days ago", head]
         basis = f"last-{days}-days"
         if checkpoint:
             warning = f"checkpoint {checkpoint} is missing or not an ancestor of HEAD; used {basis}"
 
-    output = git(repo, *arguments).stdout
-    commits: list[dict[str, str]] = []
-    for line in output.splitlines():
-        parts = line.split("\x1f", 2)
-        if len(parts) == 3:
-            commits.append({"commit": parts[0], "authoredAt": parts[1], "subject": parts[2]})
+    commits = parse_log(git(repo, *arguments).stdout)
     window = {
         "basis": basis,
         "checkpoint": checkpoint,
@@ -335,19 +377,39 @@ def collect_repo(repo: dict[str, Any], settings: dict[str, Any], modes: list[str
             files = changed_files(repo["path"], item["commit"], repo["excludePaths"])
             markers = marker_files(repo["path"], item["commit"], repo["excludePaths"])
             all_marker_files.update(markers)
-            commits_out.append(
-                {
-                    **item,
-                    "modes": sorted(item["modes"]),
-                    "changedFiles": files,
-                    "documentCandidates": sorted(
-                        file["path"] for file in files if is_document_candidate(file["path"])
-                    ),
-                    "frictionMarkerFiles": markers,
-                }
-            )
+            paths = [file["path"] for file in files]
+            entry = {
+                **item,
+                "modes": sorted(item["modes"]),
+                "changedFiles": files,
+                "documentCandidates": sorted(
+                    path for path in paths if is_document_candidate(path)
+                ),
+                "frictionMarkerFiles": markers,
+            }
+            if is_revert(item):
+                entry["revert"] = True
+            # A fix landing with its regression test states the failure precisely.
+            if any(is_test_path(path) for path in paths) and any(
+                not is_test_path(path) for path in paths
+            ):
+                entry["sourceAndTestTogether"] = True
+            commits_out.append(entry)
 
         commits_out.sort(key=lambda item: (item["authoredAt"], item["commit"]))
+
+        # A file rewritten several times in one window was hard to get right, and the
+        # later commits usually explain why the earlier ones were wrong.
+        touched: dict[str, list[str]] = {}
+        for entry in commits_out:
+            for file in entry["changedFiles"]:
+                touched.setdefault(file["path"], []).append(entry["commit"])
+        churn_files = [
+            {"path": path, "commits": commits}
+            for path, commits in sorted(touched.items())
+            if len(commits) >= CHURN_THRESHOLD
+        ]
+
         return {
             **base,
             "status": "ok",
@@ -356,6 +418,8 @@ def collect_repo(repo: dict[str, Any], settings: dict[str, Any], modes: list[str
             "windows": windows,
             "commits": commits_out,
             "frictionMarkerFiles": sorted(all_marker_files),
+            "churnFiles": churn_files,
+            "revertCommits": [entry["commit"] for entry in commits_out if entry.get("revert")],
         }
     except CollectionError as exc:
         return {**base, "status": "error", "reason": str(exc)}
@@ -388,6 +452,7 @@ def main() -> int:
                 "firstRunDays": settings["firstRunDays"],
                 "contentPool": str(settings["contentPool"]) if settings["contentPool"] else None,
                 "drafts": [str(path) for path in settings["drafts"]],
+                "pillars": settings["pillars"],
             },
             "repos": [collect_repo(repo, settings, modes) for repo in settings["repos"]],
         }

@@ -59,6 +59,7 @@ Copy `skills/content-scan/templates/config.example.json` from this repository to
   "version": 1,
   "contentPool": "./content-pool.md",
   "drafts": [],
+  "pillars": ["engineering", "ai-systems", "process"],
   "stateFile": "./.content-scan-state.json",
   "firstRunDays": 14,
   "repos": [
@@ -81,6 +82,8 @@ Classify every repository:
 - `exclude`: the repository is not inspected.
 
 Without a configuration file, the skill previews the current repository as private and writes nothing.
+
+`pillars` is the fixed vocabulary for the content pool's `pillar` column. The scan picks only from this list and leaves the column blank when nothing fits, so the pool stays sortable instead of accumulating a new taxonomy every run. Omit it to leave the column blank always.
 
 Add the configured state file to the scan workspace's `.gitignore` unless you intentionally want to share checkpoints. Configure `drafts` only when you want semantic deduplication against existing draft files.
 
@@ -111,6 +114,8 @@ See [the sanitized example digest](examples/scan-digest.example.md) for the inte
 
 ## Design notes
 
+- **Lessons are hunted where the work corrected itself.** The collector flags reverts, files rewritten several times in one window, and fixes that landed with their regression test, and it carries commit bodies rather than subjects alone. Those are the places a mechanism got named out loud.
+- **"Non-obvious" is a test, not a mood.** Keep a finding only if a competent builder would have predicted the opposite, or if the mechanism is invisible from outside the system. "Adding a cache lowered latency" is true, sourced, and worthless. A commit hash does not rescue an inert observation.
 - **Capture is manual-first; the scan is a supplement.** The pool is a plain markdown table you also append to by hand whenever something fascinates you. The habit is the asset; the plugin just makes sure the repo evidence does not slip through.
 - **Consolidation is attached to the scan, not the calendar.** The skill also tidies each `IMPROVEMENTS.md` it touches (dedupe, mark done, flag stale), because "weekly review" files famously go 100+ days untouched. Staleness comes from the structured `Last observed` field, never from file timestamps or blame.
 - **Confidentiality is a rule, not a hope.** Every repo is classified, unclassified means `private`, employer material stays concept-level or is excluded, and the skill says so when it excludes. `exclude` is enforced in the collector: the repository is never opened.
@@ -125,7 +130,7 @@ claude plugin validate . --strict
 claude plugin eval . --scaffold --allow-tools Bash Read Grep Glob --judge-model sonnet
 ```
 
-The `evals/` directory contains fresh-session cases for first-run behavior, repeat-scan deduplication, and confidentiality boundaries.
+The `evals/` directory contains fresh-session cases for first-run behavior, repeat-scan deduplication, confidentiality boundaries, and lesson selectivity. The selectivity case is the one that measures the quality bar: its fixture holds one genuinely non-obvious finding beside three true-but-inert observations, and it grades the three being *rejected* as heavily as the one being found.
 
 ## License
 

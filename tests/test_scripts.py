@@ -154,13 +154,55 @@ class ContentScanScriptTests(unittest.TestCase):
         self.assertEqual(modes["lessons"]["lastCommit"], head)
         self.assertNotIn("opportunities", modes)
 
+    def test_captures_multiline_bodies_and_revert_signal(self) -> None:
+        body = "We tried a five-attempt retry.\n\nIt amplified load 5x during the outage.\n"
+        first = self.commit("add retry loop", {"src/retry.py": "ATTEMPTS = 5\n"})
+        reverted = run("git", "revert", "--no-commit", first, cwd=self.repo)
+        self.assertEqual(reverted.returncode, 0, reverted.stderr)
+        message = f'Revert "add retry loop"\n\nThis reverts commit {first}.\n\n{body}'
+        committed = run("git", "commit", "-q", "-m", message, cwd=self.repo)
+        self.assertEqual(committed.returncode, 0, committed.stderr)
+
+        repo = self.collect(self.write_config(), "lessons")["repos"][0]
+        reverting = next(item for item in repo["commits"] if item.get("revert"))
+        self.assertIn("amplified load 5x", reverting["body"])
+        # A multi-line body must not be parsed as extra commit records.
+        self.assertEqual(len(repo["commits"]), 2)
+        self.assertEqual(repo["revertCommits"], [reverting["commit"]])
+
+    def test_reports_churn_and_paired_test_commits(self) -> None:
+        self.commit("first attempt", {"src/sync.py": "value = 1\n"})
+        self.commit("second attempt", {"src/sync.py": "value = 2\n"})
+        paired = self.commit(
+            "fix with regression test",
+            {"src/sync.py": "value = 3\n", "tests/test_sync.py": "assert True\n"},
+        )
+        stable = self.commit("unrelated doc", {"docs/notes.md": "Note.\n"})
+
+        repo = self.collect(self.write_config(), "lessons")["repos"][0]
+        churn = {item["path"]: item["commits"] for item in repo["churnFiles"]}
+        self.assertEqual(len(churn["src/sync.py"]), 3)
+        self.assertNotIn("docs/notes.md", churn)
+        flagged = {item["commit"] for item in repo["commits"] if item.get("sourceAndTestTogether")}
+        self.assertEqual(flagged, {paired})
+        self.assertNotIn(stable, flagged)
+
+    def test_manifest_reports_configured_pillars(self) -> None:
+        self.commit("work", {"notes.md": "Learning.\n"})
+        config_path = self.write_config()
+        data = json.loads(config_path.read_text(encoding="utf-8"))
+        data["pillars"] = ["engineering", "process"]
+        config_path.write_text(json.dumps(data), encoding="utf-8")
+        manifest = self.collect(config_path, "lessons")
+        self.assertEqual(manifest["config"]["pillars"], ["engineering", "process"])
+
     def test_marker_files_track_added_markers_only(self) -> None:
-        self.commit("introduce marker", {"src/app.py": "# TODO: automate this manual sync\n"})
-        self.commit("resolve marker", {"src/app.py": "sync()\n"})
-        self.commit("add unrelated line", {"src/app.py": "sync()\nlog()\n"})
+        # Commits share a timestamp here, so key by SHA; positional order is by SHA.
+        introduced = self.commit("introduce marker", {"src/app.py": "# TODO: automate this manual sync\n"})
+        resolved = self.commit("resolve marker", {"src/app.py": "sync()\n"})
+        unrelated = self.commit("add unrelated line", {"src/app.py": "sync()\nlog()\n"})
         repo = self.collect(self.write_config(), "opportunities")["repos"][0]
         markers = {item["commit"]: item["frictionMarkerFiles"] for item in repo["commits"]}
-        introduced, resolved, unrelated = (item["commit"] for item in repo["commits"])
         self.assertEqual(markers[introduced], ["src/app.py"])
         self.assertEqual(markers[resolved], [])
         self.assertEqual(markers[unrelated], [])
@@ -173,6 +215,7 @@ class ContentScanScriptTests(unittest.TestCase):
         self.assertEqual(renamed.returncode, 0, renamed.stderr)
         committed = run("git", "commit", "-q", "-m", "relocate configuration", cwd=self.repo)
         self.assertEqual(committed.returncode, 0, committed.stderr)
+        relocation = run("git", "rev-parse", "HEAD", cwd=self.repo).stdout.strip()
 
         # Guard against a vacuous pass: git must actually report this as a rename.
         status = run(
@@ -181,7 +224,8 @@ class ContentScanScriptTests(unittest.TestCase):
         self.assertTrue(status.startswith("R"), status)
 
         commits = self.collect(self.write_config(), "lessons")["repos"][0]["commits"]
-        self.assertEqual(commits[-1]["changedFiles"], [])
+        moved = next(item for item in commits if item["commit"] == relocation)
+        self.assertEqual(moved["changedFiles"], [])
 
     def test_excludes_root_level_secret_directories(self) -> None:
         self.commit(

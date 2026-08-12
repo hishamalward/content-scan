@@ -25,9 +25,23 @@ Use the columns in `templates/content-pool.md`. Set:
 - `status`: `seed`;
 - `source`: `content-scan YYYY-MM-DD · <repo-id>@<commit> · <path[:line]>`;
 - `idea`: the evidence-backed lesson, not a full post draft;
-- `angle / hook`: why the mechanism or result matters to builders.
+- `angle / hook`: why the mechanism or result matters to builders;
+- `pillar`: one value from the configured `pillars` list, or blank when none fits.
+
+Never invent a pillar outside the configured list. A pool where each run coins its own categories cannot be sorted or filtered, which is the only reason the column exists.
 
 Match semantically against existing pool rows and configured drafts. When a match exists, enrich its source or angle rather than adding a row. Preserve retired rows and never renumber existing rows unnecessarily.
+
+The scan writes `seed` and never any later status; promotion to `drafted` or `posted` is the user's. Because nothing else revisits the pool, report the count of `seed` rows dated 60 or more days ago in the digest, and leave those rows untouched.
+
+## The non-obvious test
+
+This is the condition that does the discarding, so apply it explicitly rather than by feel. A finding is non-obvious when a competent builder would have predicted the opposite, or when the mechanism is invisible from outside the system.
+
+- Fails: "adding a cache lowered latency", "the retry made the flaky test pass", "the tests caught a regression before release". Each is true, sourced, and teaches nothing the reader did not already assume.
+- Passes: "the anchor only advanced on rounds that booked at least one event, so a zero-booking round permanently under-counted", "all three false positives came from the fuzzy-only bucket; the LLM-confirmed bucket was 100% clean". Each contradicts the default expectation or exposes a mechanism no outside observer could infer.
+
+An inert finding does not become a lesson by acquiring a commit hash. Discard it and count it in the digest.
 
 ## Improvement blocks
 

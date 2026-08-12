@@ -50,14 +50,23 @@ See [references/evidence-and-output.md](references/evidence-and-output.md) for e
 
 ## Extract lessons
 
-Keep only lessons that are concrete, evidence-backed, non-obvious, and useful to a builder audience. Quantify only when an inspected artifact supports the number. Require:
+Start from the manifest's strongest signals, in this order. Each marks a place where the work corrected itself, which is where lessons live:
 
-- what happened;
-- the specific mechanism, constraint, or result that makes it real;
-- why another builder should care;
-- a source using `<repo-id>@<commit> · <path[:line]>` when available.
+1. `revertCommits` and `churnFiles`: a file rewritten several times in one window was hard to get right, and the later commit usually says why the earlier one was wrong. Read the diffs in sequence, not just the final state.
+2. `sourceAndTestTogether` commits: a fix landing with its regression test states the failure precisely. The test names the invariant that broke.
+3. Commit `body` text, then `documentCandidates`: decision records, postmortems, eval and benchmark results.
 
-Discard generic advice. Do not persist an unverified idea; mention it only in the preview as omitted pending verification.
+Then apply the bar. Keep a lesson only when every condition holds:
+
+- **Grounded**: an artifact you inspected in this scan supports it. Quantify only when that artifact supports the number.
+- **Non-obvious**: a competent builder would have predicted the opposite, or the mechanism is invisible from outside the system. A true but inert observation ("adding a cache lowered latency", "the tests caught a regression") fails this test even with a commit attached, because it teaches nothing the reader did not already assume.
+- **Mechanical**: you can state the specific mechanism, constraint, or result that makes it real, not just the outcome.
+- **Transferable**: another builder hits this without working on your codebase.
+- **Sourced**: `<repo-id>@<commit> · <path[:line]>` when available.
+
+Discard generic advice. Do not persist an unverified idea; mention it only in the preview as omitted pending verification. Report how many candidates were discarded as obvious or ungrounded, so a scan that finds nothing is distinguishable from a scan that looked at nothing.
+
+Set `pillar` only from the configured `pillars` list, reported in the manifest under `config.pillars`. Leave the column blank when no configured pillar fits, and never invent one; an ad hoc taxonomy makes the pool unsortable.
 
 ## Extract opportunities
 
@@ -97,8 +106,10 @@ Never advance state in preview mode or for a repo whose collection or writes fai
 
 Report the scan window per repo and mode, then give a compact digest:
 
-- lessons proposed or added, one line each;
+- lessons proposed or added, one line each, plus the count discarded as obvious or ungrounded;
 - opportunities proposed or added, one line each;
 - duplicates merged, possibly implemented items, stale items, skipped repos, privacy exclusions, incomplete tooling checks, and checkpoint fallbacks.
+
+Then report content-pool pressure: the number of rows still at `seed` whose `content-scan YYYY-MM-DD` source date is 60 or more days old, with the three oldest ideas named. An append-only pool of unread seeds is the same failure as an untouched improvements backlog, so make the pile visible without editing those rows.
 
 Do not draft full posts. Drafting is a separate pass over the content pool.
