@@ -1,7 +1,6 @@
 .DS_Store
 .content-scan.json
 .content-scan-state.json
-evals/results/
 __pycache__/
 *.pyc
 content-scan-study-guide.html

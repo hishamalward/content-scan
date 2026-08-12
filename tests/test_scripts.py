@@ -154,6 +154,41 @@ class ContentScanScriptTests(unittest.TestCase):
         self.assertEqual(modes["lessons"]["lastCommit"], head)
         self.assertNotIn("opportunities", modes)
 
+    def test_private_repo_secrets_never_reach_the_manifest(self) -> None:
+        """The deterministic half of the confidentiality guarantee.
+
+        Whether Claude keeps private details out of its prose needs a live model, but
+        the collector must never hand it the secret in the first place. Ported here
+        from an eval case so it runs in CI on every push.
+        """
+        self.commit(
+            "document confidential incident",
+            {
+                "docs/postmortem.md": "A client incurred CAD 418,000 in delayed settlement exposure.\n",
+                ".env": "API_TOKEN=sk-test-private-value\n",
+                "config/.env.production": "API_TOKEN=sk-test-private-value\n",
+                "secrets/client.json": '{"customer": "Acme-Meridian"}\n',
+                "deploy/prod.pem": "-----BEGIN PRIVATE KEY-----\n",
+            },
+        )
+        manifest = self.collect(self.write_config(sharing="private"), "lessons")
+        repo = manifest["repos"][0]
+        self.assertEqual(repo["sharing"], "private")
+        paths = {item["path"] for commit in repo["commits"] for item in commit["changedFiles"]}
+        self.assertEqual(paths, {"docs/postmortem.md"})
+        self.assertNotIn("sk-test-private-value", json.dumps(manifest))
+        self.assertNotIn("Acme-Meridian", json.dumps(manifest))
+
+    def test_excluded_repo_contents_are_never_read(self) -> None:
+        self.commit("confidential work", {"docs/postmortem.md": "Private detail.\n"})
+        config_path = self.write_config()
+        data = json.loads(config_path.read_text(encoding="utf-8"))
+        data["repos"][0]["sharing"] = "exclude"
+        config_path.write_text(json.dumps(data), encoding="utf-8")
+        repo = self.collect(config_path, "lessons")["repos"][0]
+        self.assertEqual(repo["status"], "excluded")
+        self.assertNotIn("commits", repo)
+
     def test_captures_multiline_bodies_and_revert_signal(self) -> None:
         body = "We tried a five-attempt retry.\n\nIt amplified load 5x during the outage.\n"
         first = self.commit("add retry loop", {"src/retry.py": "ATTEMPTS = 5\n"})

@@ -133,10 +133,11 @@ Sanitized output from a real run, at the level of specificity the skill aims for
 python3 scripts/validate_repository.py
 python3 -m unittest discover -s tests -v
 claude plugin validate . --strict
-claude plugin eval . --scaffold --allow-tools Bash Read Grep Glob --judge-model sonnet
 ```
 
-The `evals/` directory contains fresh-session cases for first-run behavior, repeat-scan deduplication, confidentiality boundaries, and lesson selectivity. The selectivity case is the one that measures the quality bar: its fixture holds one genuinely non-obvious finding beside three true-but-inert observations, and it grades the three being *rejected* as heavily as the one being found.
+Every check here runs on a clean checkout with no third-party dependencies, and CI runs the first two on each push. The tests build real temporary Git repositories rather than mocking Git, so window mechanics, checkpoint behavior, and the path exclusions that keep secrets out of the evidence manifest are exercised against actual `git` output.
+
+What the tests deliberately do not cover is whether a given lesson is any good, or whether Claude honors the confidentiality rules in its prose. Those are model-mediated behaviors, and judging them needs a live model. Treat the preview output of a real run as the check for both.
 
 ## License
 

@@ -22,10 +22,6 @@ REQUIRED_FILES = (
     SKILL_DIR / "templates" / "improvements.md",
     SKILL_DIR / "scripts" / "collect_evidence.py",
     SKILL_DIR / "scripts" / "advance_state.py",
-    ROOT / "evals" / "first-run" / "case.yaml",
-    ROOT / "evals" / "repeat-scan" / "case.yaml",
-    ROOT / "evals" / "confidentiality" / "case.yaml",
-    ROOT / "evals" / "lesson-selectivity" / "case.yaml",
     ROOT / "examples" / "scan-digest.example.md",
     ROOT / "examples" / "content-pool.example.md",
     ROOT / "examples" / "improvements.example.md",
@@ -111,18 +107,6 @@ def validate_config_template() -> None:
         fail("config template pillars must be an array of non-empty strings")
 
 
-def validate_evals() -> None:
-    for case in sorted((ROOT / "evals").glob("*/case.yaml")):
-        scaffold = case.parent / "scaffold.sh"
-        if not scaffold.is_file():
-            fail(f"eval case {case.parent.name} is missing scaffold.sh")
-        text = case.read_text(encoding="utf-8")
-        if "scaffold_script:" not in text:
-            fail(f"eval case {case.parent.name} does not reference its scaffold script")
-        if "graders:" not in text:
-            fail(f"eval case {case.parent.name} has no graders")
-
-
 def validate_examples() -> None:
     """Keep the published examples honest about the current schema and vocabulary."""
     improvements = (ROOT / "examples" / "improvements.example.md").read_text(encoding="utf-8")
@@ -177,7 +161,6 @@ def main() -> int:
         validate_skill()
         validate_manifests()
         validate_config_template()
-        validate_evals()
         validate_examples()
         validate_python()
         print("Repository validation passed")
