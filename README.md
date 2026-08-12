@@ -137,7 +137,17 @@ claude plugin validate . --strict
 
 Every check here runs on a clean checkout with no third-party dependencies, and CI runs the first two on each push. The tests build real temporary Git repositories rather than mocking Git, so window mechanics, checkpoint behavior, and the path exclusions that keep secrets out of the evidence manifest are exercised against actual `git` output.
 
-What the tests deliberately do not cover is whether a given lesson is any good, or whether Claude honors the confidentiality rules in its prose. Those are model-mediated behaviors, and judging them needs a live model. Treat the preview output of a real run as the check for both.
+### Behavioral checks
+
+Unit tests cannot observe whether the skill keeps private details out of its prose, whether it discards obvious findings, or whether an apply run writes the right files and advances only the right checkpoints. Those need a live model, so they live in a separate opt-in suite that drives a real headless session with `claude -p --plugin-dir`:
+
+```bash
+CONTENT_SCAN_BEHAVIORAL=1 python3 -m unittest tests.test_behavioral -v
+```
+
+Without the variable the cases report as **skipped** rather than passing silently, so the gap is visible in ordinary test output. They are excluded from CI because each case spends real money (roughly $0.80 and 90 seconds) and needs an authenticated `claude` CLI.
+
+Assertions come in two tiers. Deterministic checks — a secret string is absent, a file was not created, only the selected mode's checkpoint moved — are free once the response exists and never flake. Judged checks send the response to a second model with a strict, fail-closed rubric, for questions like "was this treated as a lesson or as a discard" that no regex can settle. Override the judge with `CONTENT_SCAN_JUDGE_MODEL`.
 
 ## License
 
