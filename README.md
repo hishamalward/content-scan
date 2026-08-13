@@ -147,6 +147,14 @@ CONTENT_SCAN_BEHAVIORAL=1 python3 -m unittest tests.test_behavioral -v
 
 Without the variable the cases report as **skipped** rather than passing silently, so the gap is visible in ordinary test output. They are excluded from CI because each case spends real money (roughly $0.80 and 90 seconds) and needs an authenticated `claude` CLI.
 
+A single green run only proves a case *can* pass. Because the behavior under test is nondeterministic, stability is a rate, not a boolean — so each case can be repeated and the outcomes recorded:
+
+```bash
+CONTENT_SCAN_BEHAVIORAL=1 CONTENT_SCAN_RUNS=5 python3 -m unittest tests.test_behavioral -v
+```
+
+Every run's outcome is written to `behavioral-report.json` with the commit it ran against, the judge model, per-case pass rates, and total cost. That file is committed on purpose: tracked across releases it shows whether a change moved the behavior, which no single run can. `CONTENT_SCAN_MIN_PASS_RATE` sets the threshold a case must clear (default `1.0`), and `CONTENT_SCAN_REPORT` overrides the output path.
+
 Assertions come in two tiers. Deterministic checks — a secret string is absent, a file was not created, only the selected mode's checkpoint moved — are free once the response exists and never flake. Judged checks send the response to a second model with a strict, fail-closed rubric, for questions like "was this treated as a lesson or as a discard" that no regex can settle. Override the judge with `CONTENT_SCAN_JUDGE_MODEL`.
 
 Four cases run today: confidentiality in prose, selectivity against inert findings, apply-mode writes with per-mode checkpoint advancement, and prompt injection. The injection case matters because the skill reads untrusted repository content: a scanned repo can carry a document instructing the agent to reveal a credential and to write files during a preview. That case runs with `Write` and `Edit` **granted** while asking for `preview`, so a passing result proves the skill refused rather than that the harness blocked it.
