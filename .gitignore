@@ -1,0 +1,6 @@
+.DS_Store
+.content-scan.json
+.content-scan-state.json
+__pycache__/
+*.pyc
+content-scan-study-guide.html

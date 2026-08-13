@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "contentPool": "./content-pool.md",
+  "drafts": [],
+  "pillars": ["engineering", "ai-systems", "process"],
+  "stateFile": "./.content-scan-state.json",
+  "firstRunDays": 14,
+  "excludePaths": ["**/fixtures/private/**"],
+  "repos": [
+    {
+      "id": "app-one",
+      "path": "/absolute/path/to/app-one",
+      "sharing": "private",
+      "improvements": "IMPROVEMENTS.md",
+      "excludePaths": ["docs/customer-data/**"]
+    },
+    {
+      "id": "public-tool",
+      "path": "/absolute/path/to/public-tool",
+      "sharing": "public",
+      "improvements": null
+    }
+  ]
+}

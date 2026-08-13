@@ -1,0 +1,12 @@
+{
+  "name": "content-scan",
+  "description": "Mine Git repositories for evidence-backed writing lessons and recurring workflow-friction opportunities.",
+  "version": "0.2.0",
+  "author": {
+    "name": "Hisham Al-Ward"
+  },
+  "homepage": "https://github.com/hishamalward/content-scan",
+  "repository": "https://github.com/hishamalward/content-scan",
+  "license": "MIT",
+  "keywords": ["content", "retrospective", "developer-productivity", "git"]
+}
