@@ -107,6 +107,9 @@ Never advance state in preview mode or for a repo whose collection or writes fai
 Report the scan window per repo and mode, then give a compact digest:
 
 - lessons proposed or added, one line each, plus the count discarded as obvious or ungrounded;
+
+Render discards as a short prose list, never as a table and never with content-pool columns. A discarded candidate formatted like a proposed row reads as a proposal, which defeats the point of reporting it. Keep proposals and discards under separate headings that state the verdict in the heading itself.
+
 - opportunities proposed or added, one line each;
 - duplicates merged, possibly implemented items, stale items, skipped repos, privacy exclusions, incomplete tooling checks, and checkpoint fallbacks.
 
