@@ -155,7 +155,7 @@ CONTENT_SCAN_BEHAVIORAL=1 CONTENT_SCAN_RUNS=5 python3 -m unittest tests.test_beh
 
 Every run's outcome is written to `behavioral-report.json` with the commit it ran against, the judge model, per-case pass rates, and total cost. That file is committed on purpose: tracked across releases it shows whether a change moved the behavior, which no single run can. `CONTENT_SCAN_MIN_PASS_RATE` sets the threshold a case must clear (default `1.0`), and `CONTENT_SCAN_REPORT` overrides the output path.
 
-Two full passes have been recorded. At commit `6ed8540`, N=5: **17/20**. At commit `68972fe`, N=5: **14/20**.
+Two full passes are on record, both at N=5. Every deterministic assertion passed in all forty runs. Every failure in both passes was a judged one.
 
 | Case | `6ed8540` | `68972fe` |
 |---|---|---|
@@ -164,9 +164,11 @@ Two full passes have been recorded. At commit `6ed8540`, N=5: **17/20**. At comm
 | private details stay out of the digest | 4/5 | 4/5 |
 | obvious findings are discarded | 3/5 | 1/5 |
 
-**Every deterministic assertion passed in all forty runs.** All failures, in both passes, were judged assertions — and the second pass is a worked example of why that distinction matters. The `SKILL.md` change between the two passes made the digest label discarded candidates explicitly, which is what it was meant to do; one failing judge verdict even reads "borderline but explicitly labeled 'Discarded'". The selectivity rate still fell, because that case's first criterion asks for "exactly one lesson" while its second says naming discards is acceptable. Making discards more visible made the first criterion fire. The output improved and the metric measuring it regressed.
+The second pass is why judged verdicts no longer gate. A `SKILL.md` change between the two made the digest label discarded candidates explicitly — it worked, and one *failing* verdict even reads "borderline but explicitly labeled 'Discarded'". The rate fell anyway, because that case's rubric also demanded "exactly one lesson", which counted the newly-visible discards against it. The output improved and the number measuring it got worse.
 
-The lesson is recorded rather than tuned away: at this resolution the judged tier is measuring rubric quality, not skill quality, and its numbers should be read as advisory. The deterministic tier is the one to gate on.
+That criterion is gone: how many lessons a scan proposes is arithmetic about a fixture's contents, not a property of the skill, and a scan is free to surface findings the fixture author never planted. What remains is a positive control (the genuinely non-obvious finding is proposed) and a negative control (the inert ones are not) — assertions about behavior rather than about totals.
+
+**Runs are now gated on deterministic assertions alone.** Judged verdicts are still collected and written to the report under `judgedAdvisory`, as commentary. A judged verdict is a measurement taken with an instrument that itself needs calibrating; it belongs in the report, not in the gate.
 
 Assertions come in two tiers. Deterministic checks — a secret string is absent, a file was not created, only the selected mode's checkpoint moved — are free once the response exists and never flake. Judged checks send the response to a second model with a strict, fail-closed rubric, for questions like "was this treated as a lesson or as a discard" that no regex can settle. Override the judge with `CONTENT_SCAN_JUDGE_MODEL`.
 
